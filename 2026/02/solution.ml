@@ -29,15 +29,15 @@ let part2 () =
   Array.iter input ~f:(fun color -> counts.(color) <- counts.(color) + 1);
   (* The farthest forward choice is the first available color going backward. *)
   let rec aux current steps next =
-    if next = 0
-    then steps
-    else if counts.(next) = 0
-    then aux current steps (next - 1)
-    else (
+    match next with
+    | 0 -> steps
+    | n when counts.(n) = 0 -> aux current steps (next - 1)
+    | next ->
       let cost = distance current next + ((counts.(next) - 1) * color_count) in
-      aux next (steps + cost) (next - 1))
+      aux next (steps + cost) (next - 1)
   in
-  aux 0 (counts.(0) * color_count) (color_count - 1)
+  let steps = counts.(0) * color_count in
+  aux 0 steps (color_count - 1)
 
 let () =
   Prelude.Runner.run part1 part2;
