@@ -20,7 +20,8 @@ let part1 () =
     then steps
     else (
       let next = input.(i) in
-      aux next (steps + distance curr next) (i + 1))
+      let steps = steps + distance curr next in
+      aux next steps (i + 1))
   in
   aux 0 0 0
 
