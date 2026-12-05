@@ -28,16 +28,43 @@ module Instr = struct
 
   let parse l = String.split l ~on:' ' |> List.map ~f:parse'
 
+  let replace_digit n x y =
+    if x = y
+    then n
+    else if n = 0
+    then if x = 0 then y else 0
+    else (
+      let rec go n place acc =
+        if n = 0
+        then acc
+        else (
+          let d = n % 10 in
+          let d = if d = x then y else d in
+          go (n / 10) (place * 10) (acc + (d * place)))
+      in
+      go n 1 0)
+
+  let octal n =
+    let rec go n place acc =
+      if n = 0
+      then acc
+      else (
+        let d = n % 8 in
+        go (n / 8) (place * 10) (acc + (d * place)))
+    in
+    go n 1 0
+
   let apply sum i =
     match i with
     | Append x -> (10 * sum) + x
     | Mult x -> x * sum
     | Div x -> sum / x
+    | Replace (x, y) when x >= 0 && x <= 9 && y >= 0 && y <= 9 -> replace_digit sum x y
     | Replace (x, y) ->
       let str = Int.to_string sum in
       Str.global_replace (Str.regexp_string (Int.to_string x)) (Int.to_string y) str
       |> Int.of_string
-    | Octal -> Int.of_string (Printf.sprintf "%o" sum)
+    | Octal -> octal sum
     | Bksp -> sum / 10
 end
 
@@ -56,23 +83,33 @@ let part1 () =
   Hash_set.sum (module Int) seen ~f:Fn.id
 
 let part2 () =
-  let seen = Hash_set.create (module Int) in
-  let q = Queue.create () in
-  let append n =
-    Hash_set.add seen n;
-    Queue.enqueue q n
+  (* 0..9999 is only 10k states, so a boolean array plus an explicit stack
+     beats hashing every value. Each state is pushed at most once. *)
+  let limit = 10_000 in
+  let seen = Array.create ~len:limit false in
+  let stack = Array.create ~len:limit 0 in
+  let sp = ref 0 in
+  let push n =
+    if not seen.(n)
+    then (
+      seen.(n) <- true;
+      stack.(!sp) <- n;
+      Int.incr sp)
   in
-  append 0;
-  while not (Queue.is_empty q) do
-    let sum = Queue.dequeue_exn q in
-    List.iter input ~f:(fun i ->
+  let instrs = Array.of_list input in
+  push 0;
+  while !sp > 0 do
+    Int.decr sp;
+    let sum = stack.(!sp) in
+    Array.iter instrs ~f:(fun i ->
       let next = Instr.apply sum i in
-      if (not (Hash_set.mem seen next)) && next <= 9999
-      then (
-        Queue.enqueue q next;
-        Hash_set.add seen next))
+      if next >= 0 && next <= 9999 then push next)
   done;
-  Hash_set.sum (module Int) seen ~f:Fn.id
+  let total = ref 0 in
+  for i = 0 to limit - 1 do
+    if seen.(i) then total := !total + i
+  done;
+  !total
 
 let () =
   Prelude.Runner.run part1 part2;
