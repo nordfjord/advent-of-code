@@ -59,11 +59,7 @@ module Instr = struct
     | Append x -> (10 * sum) + x
     | Mult x -> x * sum
     | Div x -> sum / x
-    | Replace (x, y) when x >= 0 && x <= 9 && y >= 0 && y <= 9 -> replace_digit sum x y
-    | Replace (x, y) ->
-      let str = Int.to_string sum in
-      Str.global_replace (Str.regexp_string (Int.to_string x)) (Int.to_string y) str
-      |> Int.of_string
+    | Replace (x, y) -> replace_digit sum x y
     | Octal -> octal sum
     | Bksp -> sum / 10
 end
