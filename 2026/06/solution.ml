@@ -4,7 +4,13 @@ open Stdio
 let sw = Prelude.Stopwatch.start ()
 let lines = In_channel.input_lines stdin
 
-let connections =
+module Coord = struct
+  type t = int * int [@@deriving sexp, hash, equal, compare]
+
+  let ( = ) = equal
+end
+
+let graph =
   let tbl = Hashtbl.create (module Int) in
   List.iter lines ~f:(fun line ->
     match String.split line ~on:'-' with
@@ -18,44 +24,73 @@ let connections =
     | _ -> raise_s (String.sexp_of_t "WTF"));
   tbl
 
-let eccentricity graph start =
-  let max_dist = ref (-1) in
-  let seen = Hash_set.create (module Int) in
+let distances graph start =
+  let distances = Hashtbl.create (module Int) in
   let q = Queue.create () in
-  Hash_set.add seen start;
+  Hashtbl.set distances ~key:start ~data:0;
   Queue.enqueue q (0, start);
   while not (Queue.is_empty q) do
     let dist, v = Queue.dequeue_exn q in
     List.iter (Hashtbl.find_multi graph v) ~f:(fun u ->
-      if not (Hash_set.mem seen u)
+      if not (Hashtbl.mem distances u)
       then (
-        Hash_set.add seen u;
         let dist = dist + 1 in
-        if dist > !max_dist then max_dist := dist;
+        Hashtbl.set distances ~key:u ~data:dist;
         Queue.enqueue q (dist, u)))
   done;
-  !max_dist
+  distances
 
-let center graph =
-  let best = ref Int.max_value in
-  let centers = ref [] in
-  Hashtbl.iter_keys graph ~f:(fun v ->
-    let e = eccentricity graph v in
-    if e < !best
-    then (
-      best := e;
-      centers := [ v ])
-    else if e = !best
-    then centers := v :: !centers);
-  List.rev !centers
+let corners graph =
+  Hashtbl.fold graph ~init:[] ~f:(fun ~key ~data acc ->
+    if List.length data = 2 then key :: acc else acc)
+
+let locate graph vertex =
+  let side = 40 in
+  let corners = List.map (corners graph) ~f:(fun v -> (v, distances graph v)) in
+  let adjacent_pairs =
+    List.cartesian_product corners corners
+    |> List.filter ~f:(fun ((_, from_a), (b, _)) -> Hashtbl.find_exn from_a b = side)
+  in
+  let location =
+    List.find_map adjacent_pairs ~f:(fun ((_, from_a), (_, from_b)) ->
+      (* given two coordinates in a perfecly square grid the distance from
+         a corner to a node in the graph is also the manhattan distance from the
+         corner to the node on the grid. *)
+      let position v =
+        let da = Hashtbl.find_exn from_a v in
+        let db = Hashtbl.find_exn from_b v in
+        let col = (da - db + side) / 2 in
+        (col, da - col)
+      in
+      let col1, row1 = position 1 in
+      (* find the offset by subtracting the found col and row for ID 1
+         from the expected coordinates *)
+      let dx, dy = (47 - col1, 30 - row1) in
+      let coordinates v =
+        let col, row = position v in
+        (col + dx, row + dy)
+      in
+      if Coord.(coordinates 2 = (29, 59) && coordinates 3 = (56, 35))
+      then Some (coordinates vertex)
+      else None)
+  in
+  match location with
+  | Some coordinates -> coordinates
+  | None -> failwith "No grid orientation matches the reference coordinates"
 
 let part1 () =
-  match center connections with
-  | [ v ] -> v
-  | _ -> raise_s (String.sexp_of_t "WTF")
+  let distances = corners graph |> List.map ~f:(fun v -> distances graph v) in
+  Hashtbl.keys graph
+  |> List.find_map_exn ~f:(fun v ->
+    List.all_equal distances ~equal:(fun a b ->
+      Hashtbl.find_exn a v = Hashtbl.find_exn b v)
+    |> Option.map ~f:(fun _ -> v))
 
-let part2 () = 0
+let part2 () = locate graph 2026
 
 let () =
-  Prelude.Runner.run part1 part2;
+  let p1, p1t = Prelude.Performance.time part1 in
+  let (x, y), p2t = Prelude.Performance.time part2 in
+  printf "Part 1: %d (%.3f ms)\n" p1 (Int63.to_float p1t /. 1_000_000.);
+  printf "Part 2: (%d, %d) (%.3f ms)\n" x y (Int63.to_float p2t /. 1_000_000.);
   printf "Execution time: %.3f ms\n" (sw ())
