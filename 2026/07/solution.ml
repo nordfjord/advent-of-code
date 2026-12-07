@@ -62,51 +62,43 @@ let part1 () =
   solve "SHOVEL"
 
 let part2 () =
-  let open Z3 in
-  let ctx = mk_context [] in
-  let ( + ) a b = Arithmetic.mk_add ctx [ a; b ] in
-  let ( * ) a b = Arithmetic.mk_mul ctx [ a; b ] in
-  let ( = ) a b = Boolean.mk_eq ctx a b in
-  let of_int = Arithmetic.Real.mk_numeral_i ctx in
-  let mk_int name = Arithmetic.Real.mk_const_s ctx name in
-  let solver = Solver.mk_solver ctx None in
-  let x n = n ^ " _x" in
-  let y n = n ^ " _y" in
-  let mk_x n = mk_int (x n) in
-  let mk_y n = mk_int (y n) in
-  let to_exprs name hint =
-    match hint with
-    | Instr.At (x, y) -> [ mk_x name = of_int x; mk_y name = of_int y ]
-    | Delta (other, (dx, dy)) ->
-      [ mk_x name = mk_x other + of_int dx; mk_y name = mk_y other + of_int dy ]
-    | Between (left, right) ->
-      [ of_int 2 * mk_x name = mk_x left + mk_x right
-      ; of_int 2 * mk_y name = mk_y left + mk_y right
-      ]
+  let rows = Hashtbl.create (module String) in
+  let get terms key = Hashtbl.find terms key |> Option.value ~default:0. in
+  let nonzero value = Float.(abs value > 1e-9) in
+  let eliminate (terms, (x, y)) key (pivot, (px, py)) =
+    let factor = get terms key in
+    if nonzero factor
+    then (
+      Hashtbl.iteri pivot ~f:(fun ~key ~data ->
+        Hashtbl.set terms ~key ~data:(get terms key -. (factor *. data)));
+      terms, (x -. (factor *. px), y -. (factor *. py)))
+    else terms, (x, y)
   in
-  let constraints =
-    List.concat_map lines ~f:(fun line ->
-      let name, hint = Instr.parse line in
-      to_exprs name hint)
-  in
-  Solver.add solver constraints;
-  let _ = Solver.check solver [] in
-  let model = Solver.get_model solver |> Option.value_exn in
-  let x =
-    Model.eval model (mk_x "X") true
-    |> Option.value_exn
-    |> Arithmetic.Real.get_numerator
-    |> Arithmetic.Integer.get_big_int
-    |> Z.to_int
-  in
-  let y =
-    Model.eval model (mk_y "X") true
-    |> Option.value_exn
-    |> Arithmetic.Real.get_numerator
-    |> Arithmetic.Integer.get_big_int
-    |> Z.to_int
-  in
-  (x, y)
+  List.iter lines ~f:(fun line ->
+    let name, hint = Instr.parse line in
+    let coefficients, (x, y) =
+      match hint with
+      | Instr.At xy -> [ name, 1. ], xy
+      | Delta (other, offset) -> [ name, 1.; other, -1. ], offset
+      | Between (left, right) -> [ name, 2.; left, -1.; right, -1. ], (0, 0)
+    in
+    let terms = Hashtbl.create (module String) in
+    List.iter coefficients ~f:(fun (key, coefficient) ->
+      Hashtbl.set terms ~key ~data:(get terms key +. coefficient));
+    let _, (x, y) =
+      Hashtbl.fold rows ~init:(terms, (Float.of_int x, Float.of_int y))
+        ~f:(fun ~key ~data row -> eliminate row key data)
+    in
+    match List.find (Hashtbl.keys terms) ~f:(fun key -> nonzero (get terms key)) with
+    | None -> ()
+    | Some key ->
+      let coefficient = get terms key in
+      Hashtbl.map_inplace terms ~f:(fun value -> value /. coefficient);
+      let pivot = terms, (x /. coefficient, y /. coefficient) in
+      Hashtbl.map_inplace rows ~f:(fun row -> eliminate row key pivot);
+      Hashtbl.set rows ~key ~data:pivot);
+  let _, (x, y) = Hashtbl.find_exn rows "X" in
+  Float.iround_nearest_exn x, Float.iround_nearest_exn y
 
 let print_tpl (x, y) = Int.to_string x ^ "," ^ Int.to_string y
 
