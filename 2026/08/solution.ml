@@ -51,21 +51,8 @@ let char_at =
   char_at
 
 let part1 () =
-  let len = pw_start + pw_length in
-  let result = Array.create ~len '-' in
-  Array.iteri seed ~f:(fun i c -> result.(i) <- c);
-  let rec fill n pos =
-    if pos >= len
-    then ()
-    else (
-      let substr = Array.sub result ~pos:(n - 1) ~len:n in
-      Array.rev_inplace substr;
-      Array.iteri substr ~f:(fun i c ->
-        if i + pos < Array.length result then result.(i + pos) <- c);
-      fill (n + 1) (pos + Array.length substr))
-  in
-  fill 1 (Array.length seed);
-  Array.sub result ~pos:(pw_start - 1) ~len:pw_length |> String.of_array
+  let start = pw_start - 1 in
+  String.init pw_length ~f:(fun offset -> char_at (start + offset))
 
 let part2 () =
   let start = pw_start + 100_000_000_000_000 - 1 in
