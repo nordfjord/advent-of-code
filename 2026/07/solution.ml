@@ -43,62 +43,73 @@ module Instr = struct
     | Error msg -> failwith ("Parse error: " ^ line ^ "\n" ^ msg)
 end
 
+module Coord = struct
+  type t = int * int [@@deriving sexp, hash, compare, equal]
+
+  let ( + ) (x1, y1) (x2, y2) = (x1 + x2, y1 + y2)
+  let ( - ) (x1, y1) (x2, y2) = (x1 - x2, y1 - y2)
+  let ( / ) (x, y) n = (x / n, y / n)
+end
+
 let part1 () =
   let values = lines |> List.map ~f:Instr.parse in
   let map = Hashtbl.of_alist_multi (module String) values in
   let rec solve node =
     let hints = Hashtbl.find_multi map node in
     List.find_map hints ~f:(function
-      | At (x, y) -> Some (x, y)
-      | Delta (to_, (dx, dy)) ->
-        let x, y = solve to_ in
-        Some (x + dx, y + dy)
-      | Between (left, right) ->
-        let x1, y1 = solve left in
-        let x2, y2 = solve right in
-        Some ((x1 + x2) / 2, (y1 + y2) / 2))
+      | At loc -> Some loc
+      | Delta (to_, delta) -> Some Coord.(solve to_ + delta)
+      | Between (left, right) -> Some Coord.((solve left + solve right) / 2))
     |> Option.value_exn
   in
   solve "SHOVEL"
 
 let part2 () =
-  let rows = Hashtbl.create (module String) in
-  let get terms key = Hashtbl.find terms key |> Option.value ~default:0. in
-  let nonzero value = Float.(abs value > 1e-9) in
-  let eliminate (terms, (x, y)) key (pivot, (px, py)) =
-    let factor = get terms key in
-    if nonzero factor
-    then (
-      Hashtbl.iteri pivot ~f:(fun ~key ~data ->
-        Hashtbl.set terms ~key ~data:(get terms key -. (factor *. data)));
-      terms, (x -. (factor *. px), y -. (factor *. py)))
-    else terms, (x, y)
-  in
-  List.iter lines ~f:(fun line ->
+  let clues = List.map lines ~f:(fun line ->
     let name, hint = Instr.parse line in
-    let coefficients, (x, y) =
-      match hint with
-      | Instr.At xy -> [ name, 1. ], xy
-      | Delta (other, offset) -> [ name, 1.; other, -1. ], offset
-      | Between (left, right) -> [ name, 2.; left, -1.; right, -1. ], (0, 0)
+    match hint with
+    | Instr.At xy -> [ name, 1. ], xy
+    | Delta (other, offset) -> [ name, 1.; other, -1. ], offset
+    | Between (left, right) -> [ name, 2.; left, -1.; right, -1. ], (0, 0))
+  in
+  let columns =
+    List.concat_map clues ~f:(fun (terms, _) -> List.map terms ~f:fst)
+    |> List.dedup_and_sort ~compare:String.compare
+    |> List.mapi ~f:(fun index name -> name, index)
+    |> Hashtbl.of_alist_exn (module String)
+  in
+  let x_col = Hashtbl.length columns in
+  let y_col = x_col + 1 in
+  let pivots = Array.create ~len:x_col None in
+  let nonzero value = Float.(abs value > 1e-9) in
+  let eliminate row col pivot =
+    let factor = row.(col) in
+    if nonzero factor
+    then
+      for i = 0 to y_col do
+        row.(i) <- row.(i) -. (factor *. pivot.(i))
+      done
+  in
+  List.iter clues ~f:(fun (terms, (x, y)) ->
+    let row = Array.create ~len:(y_col + 1) 0. in
+    List.iter terms ~f:(fun (name, coefficient) ->
+      let col = Hashtbl.find_exn columns name in
+      row.(col) <- row.(col) +. coefficient);
+    row.(x_col) <- Float.of_int x;
+    row.(y_col) <- Float.of_int y;
+    Array.iteri pivots ~f:(fun col -> Option.iter ~f:(eliminate row col));
+    let rec first_column col =
+      if col = x_col || nonzero row.(col) then col else first_column (col + 1)
     in
-    let terms = Hashtbl.create (module String) in
-    List.iter coefficients ~f:(fun (key, coefficient) ->
-      Hashtbl.set terms ~key ~data:(get terms key +. coefficient));
-    let _, (x, y) =
-      Hashtbl.fold rows ~init:(terms, (Float.of_int x, Float.of_int y))
-        ~f:(fun ~key ~data row -> eliminate row key data)
-    in
-    match List.find (Hashtbl.keys terms) ~f:(fun key -> nonzero (get terms key)) with
-    | None -> ()
-    | Some key ->
-      let coefficient = get terms key in
-      Hashtbl.map_inplace terms ~f:(fun value -> value /. coefficient);
-      let pivot = terms, (x /. coefficient, y /. coefficient) in
-      Hashtbl.map_inplace rows ~f:(fun row -> eliminate row key pivot);
-      Hashtbl.set rows ~key ~data:pivot);
-  let _, (x, y) = Hashtbl.find_exn rows "X" in
-  Float.iround_nearest_exn x, Float.iround_nearest_exn y
+    let col = first_column 0 in
+    if col < x_col
+    then (
+      let divisor = row.(col) in
+      Array.map_inplace row ~f:(fun value -> value /. divisor);
+      Array.iter pivots ~f:(Option.iter ~f:(fun other -> eliminate other col row));
+      pivots.(col) <- Some row));
+  let row = Option.value_exn pivots.(Hashtbl.find_exn columns "X") in
+  Float.iround_nearest_exn row.(x_col), Float.iround_nearest_exn row.(y_col)
 
 let print_tpl (x, y) = Int.to_string x ^ "," ^ Int.to_string y
 
