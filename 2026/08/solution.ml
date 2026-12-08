@@ -13,6 +13,9 @@ let pw_length = second_part lines.(2) |> Int.of_string
 
 let char_at =
   let seed_length = Array.length seed in
+  (* x = k(k + 1) / 2
+     solving  for k gives
+     k = (sqrt(8k + 1) - 1) / 2 *)
   let rec inverse_triangular i =
     if i < seed_length
     then i
