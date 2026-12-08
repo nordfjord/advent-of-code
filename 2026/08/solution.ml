@@ -4,50 +4,27 @@ open Stdio
 let sw = Prelude.Stopwatch.start ()
 let lines = In_channel.input_lines stdin |> List.to_array
 
-let seed =
-  lines.(0)
-  |> String.split ~on:' '
-  |> Fn.flip List.nth 1
-  |> Option.value_exn
-  |> String.to_array
+let second_part s =
+  Str.split (Str.regexp ": ") s |> Fn.flip List.nth 1 |> Option.value_exn
 
-let pw_start =
-  lines.(1)
-  |> Str.split (Str.regexp ": ")
-  |> Fn.flip List.nth 1
-  |> Option.value_exn
-  |> Int.of_string
-
-let pw_length =
-  lines.(2)
-  |> Str.split (Str.regexp ": ")
-  |> Fn.flip List.nth 1
-  |> Option.value_exn
-  |> Int.of_string
+let seed = second_part lines.(0) |> String.to_array
+let pw_start = second_part lines.(1) |> Int.of_string
+let pw_length = second_part lines.(2) |> Int.of_string
 
 let char_at =
   let seed_length = Array.length seed in
-  let triangular n = n * (n + 1) / 2 in
-  let block_for index =
-    let rec upper_bound n = if triangular n > index then n else upper_bound (2 * n) in
-    let rec search lo hi =
-      if lo = hi
-      then lo
-      else (
-        let mid = lo + ((hi - lo) / 2) in
-        if triangular mid > index then search lo mid else search (mid + 1) hi)
-    in
-    search 1 (upper_bound 1)
-  in
-  let rec char_at pos =
-    if pos < seed_length
-    then seed.(pos)
+  let rec inverse_triangular i =
+    if i < seed_length
+    then i
     else (
-      let index = pos - seed_length in
-      let n = block_for index in
-      let offset = index - triangular (n - 1) in
-      char_at ((2 * n) - 2 - offset))
+      let x = i - seed_length in
+      let n =
+        Int.of_float ((Float.sqrt ((8. *. Float.of_int x) +. 1.) -. 1.) /. 2.) + 1
+      in
+      let offset = x - (n * (n - 1) / 2) in
+      inverse_triangular ((2 * n) - 2 - offset))
   in
+  let char_at pos = seed.(inverse_triangular pos) in
   char_at
 
 let part1 () =
