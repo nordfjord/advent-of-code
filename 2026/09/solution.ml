@@ -56,8 +56,7 @@ let simple = function
   | C | E -> E
   | B -> B
 
-let infer grid (x, y) =
-  let up, down, left, right = neighbors grid (x, y) in
+let infer_connections (up, down, left, right) =
   match (simple up, simple down, simple left, simple right) with
   (* base cases *)
   | E, E, B, B -> Some '|'
@@ -77,14 +76,7 @@ let infer grid (x, y) =
      | C, _, C, _ -> Some 'J'
      | _ -> None)
 
-let print_grid grid =
-  for y = 0 to Array.length grid - 1 do
-    for x = 0 to Array.length grid.(y) - 1 do
-      Stdlib.print_char grid.(y).(x)
-    done;
-    Stdlib.print_char '\n'
-  done;
-  printf "\n"
+let infer grid pos = infer_connections (neighbors grid pos)
 
 let calc_score grid =
   Array.foldi grid ~init:0 ~f:(fun y acc cs ->
@@ -92,6 +84,8 @@ let calc_score grid =
     + Array.foldi cs ~init:0 ~f:(fun x acc c ->
       let pos_factor = 1 + y + (1000 * x) in
       acc + (pos_factor * cost c)))
+
+let is_same_grid = [%equal: char array array]
 
 let rec fill grid =
   let next = Array.copy_matrix grid in
@@ -104,13 +98,80 @@ let rec fill grid =
         | None -> ())
     done
   done;
-  if Array.equal (Array.equal Char.equal) grid next then next else fill next
+  if is_same_grid grid next then next else fill next
 
-let part1 () =
-  let filled = fill grid in
-  calc_score filled
+module DSU = Prelude.Dsu
 
-let part2 () = 0
+let for_each grid f =
+  for y = 0 to Array.length grid - 1 do
+    for x = 0 to Array.length grid.(0) - 1 do
+      f (x, y)
+    done
+  done
+
+let fill_dsu grid =
+  let width = Array.length grid.(0) in
+  let vertex_id (x, y) = (y * width) + x in
+  let dsu = DSU.create (width * Array.length grid) in
+  let total_vertices =
+    Array.sum (module Int) grid ~f:(Array.count ~f:(Fn.non @@ Char.equal '#'))
+  in
+  let connections = function
+    | '|' -> [ (0, -1); (0, 1) ]
+    | '-' -> [ (-1, 0); (1, 0) ]
+    | 'F' -> [ (0, 1); (1, 0) ]
+    | '7' -> [ (0, 1); (-1, 0) ]
+    | 'L' -> [ (0, -1); (1, 0) ]
+    | 'J' -> [ (0, -1); (-1, 0) ]
+    | '.' | '#' -> []
+    | c -> failwith @@ "Unknown tile: " ^ String.make 1 c
+  in
+  let union_tile grid (x, y) =
+    let current_id = vertex_id (x, y) in
+    List.iter
+      (connections (get grid (x, y)))
+      ~f:(fun (dx, dy) ->
+        let neighbor = (x + dx, y + dy) in
+        if not (Char.equal (get grid neighbor) '#')
+        then DSU.union dsu current_id (vertex_id neighbor))
+  in
+  for_each grid (union_tile grid);
+  let infer_dsu grid (x, y) =
+    let up, down, left, right = neighbors grid (x, y) in
+    let block_premature_loop (dx, dy) conn =
+      match conn with
+      | B | C -> conn
+      | E ->
+        let current_id = vertex_id (x, y) in
+        let neighbor_id = vertex_id (x + dx, y + dy) in
+        if
+          Int.equal (DSU.find dsu current_id) (DSU.find dsu neighbor_id)
+          && DSU.size dsu current_id < total_vertices
+        then B
+        else E
+    in
+    infer_connections
+      ( block_premature_loop (0, -1) up
+      , block_premature_loop (0, 1) down
+      , block_premature_loop (-1, 0) left
+      , block_premature_loop (1, 0) right )
+  in
+  let rec aux grid =
+    let next = Array.copy_matrix grid in
+    for_each next (fun (x, y) ->
+      if Char.equal next.(y).(x) '.'
+      then (
+        match infer_dsu next (x, y) with
+        | Some c ->
+          next.(y).(x) <- c;
+          union_tile next (x, y)
+        | None -> ()));
+    if is_same_grid grid next then next else aux next
+  in
+  aux grid
+
+let part1 () = grid |> fill |> calc_score
+let part2 () = grid |> fill |> fill_dsu |> calc_score
 
 let () =
   Prelude.Runner.run part1 part2;
