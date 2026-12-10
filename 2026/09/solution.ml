@@ -52,29 +52,23 @@ let neighbors grid (x, y) =
   in
   (up, down, left, right)
 
-let simple = function
-  | C | E -> E
-  | B -> B
-
 let infer_connections (up, down, left, right) =
-  match (simple up, simple down, simple left, simple right) with
+  match (up, down, left, right) with
   (* base cases *)
-  | E, E, B, B -> Some '|'
-  | B, B, E, E -> Some '-'
-  | B, E, B, E -> Some 'F'
-  | B, E, E, B -> Some '7'
-  | E, B, B, E -> Some 'L'
-  | E, B, E, B -> Some 'J'
+  | (E | C), (E | C), B, B -> Some '|'
+  | B, B, (E | C), (E | C) -> Some '-'
+  | B, (E | C), B, (E | C) -> Some 'F'
+  | B, (E | C), (E | C), B -> Some '7'
+  | (E | C), B, B, (E | C) -> Some 'L'
+  | (E | C), B, (E | C), B -> Some 'J'
   (* must connect *)
-  | _ ->
-    (match (up, down, left, right) with
-     | C, C, _, _ -> Some '|'
-     | _, _, C, C -> Some '-'
-     | _, C, _, C -> Some 'F'
-     | _, C, C, _ -> Some '7'
-     | C, _, _, C -> Some 'L'
-     | C, _, C, _ -> Some 'J'
-     | _ -> None)
+  | C, C, _, _ -> Some '|'
+  | _, _, C, C -> Some '-'
+  | _, C, _, C -> Some 'F'
+  | _, C, C, _ -> Some '7'
+  | C, _, _, C -> Some 'L'
+  | C, _, C, _ -> Some 'J'
+  | _ -> None
 
 let infer grid pos = infer_connections (neighbors grid pos)
 
@@ -145,7 +139,7 @@ let fill_dsu grid =
         let current_id = vertex_id (x, y) in
         let neighbor_id = vertex_id (x + dx, y + dy) in
         if
-          Int.equal (DSU.find dsu current_id) (DSU.find dsu neighbor_id)
+          DSU.find dsu current_id = DSU.find dsu neighbor_id
           && DSU.size dsu current_id < total_vertices
         then B
         else E
