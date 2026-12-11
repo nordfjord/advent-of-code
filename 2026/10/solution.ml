@@ -130,10 +130,20 @@ let to_safety_broadcast region =
   done;
   Option.value_exn !result
 
-let mul list ~f = List.fold list ~init:1 ~f:(fun acc x -> acc * f x)
-let part1 () = mul regions ~f:to_safety
-let part2 () = mul regions ~f:to_safety_broadcast
+open Domainslib
+
+let pool = Task.setup_pool ~num_domains:(Domain.recommended_domain_count ()) ()
+let async f x = Domainslib.Task.async pool (fun () -> f x)
+let part1 () = List.map regions ~f:to_safety |> List.fold ~init:1 ~f:Int.( * )
+
+let part2 () =
+  List.map regions ~f:(async to_safety_broadcast)
+  |> List.map ~f:(Task.await pool)
+  |> List.fold ~init:1 ~f:Int.( * )
 
 let () =
+  Task.run pool
+  @@ fun () ->
   Prelude.Runner.run part1 part2;
-  printf "Execution time: %.3f ms\n" (sw ())
+  printf "Execution time: %.3f ms\n" (sw ());
+  Task.teardown_pool pool
