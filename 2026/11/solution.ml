@@ -46,19 +46,19 @@ module Logic = struct
 
   let parse line =
     Angstrom.parse_string ~consume:Consume.Prefix parser line |> Result.ok_or_failwith
+
+  let cond_check cond acc =
+    match cond with
+    | True -> true
+    | Gt n -> acc > n
+    | Lt n -> acc < n
 end
 
 let logic = List.map lines ~f:Logic.parse
 
 let apply n =
   List.fold logic ~init:n ~f:(fun acc (op, cond) ->
-    let c =
-      match cond with
-      | True -> true
-      | Gt n -> acc > n
-      | Lt n -> acc < n
-    in
-    if c
+    if Logic.cond_check cond acc
     then (
       match op with
       | Add n -> acc + n
