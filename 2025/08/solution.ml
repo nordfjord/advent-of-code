@@ -30,17 +30,17 @@ let boxes, lookup =
 
 let box_id = Hashtbl.find_exn lookup
 
-module Heap = Prelude.Heap.Make (struct
-    type t = Point3D.t * Point3D.t
+module Edge = struct
+  type t = Point3D.t * Point3D.t
 
-    let compare = Point3D.distance_compare
-  end)
+  let compare = Point3D.distance_compare
+end
+
+module Heap = Prelude.Heap
 
 let ordered_pairs arr =
   let result =
-    Heap.create
-      ~dummy:((0, 0, 0), (0, 0, 0))
-      ((Array.length arr - 1) * (Array.length arr / 2))
+    Heap.create (module Edge) ~size:((Array.length arr - 1) * (Array.length arr / 2)) ()
   in
   for i = 0 to Array.length arr - 1 do
     for j = i + 1 to Array.length arr - 1 do

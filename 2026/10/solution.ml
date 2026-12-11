@@ -42,10 +42,10 @@ module SearchNode = struct
   (* f-score, g-score, robot positions *)
   type t = int * int * CoordList.t
 
-  let compare (x, _, _) (y, _, _) = Int.compare x y
+  let compare ((x, _, _) : t) ((y, _, _) : t) = Int.compare x y
 end
 
-module SearchHeap = Prelude.Heap.Make (SearchNode)
+module Heap = Prelude.Heap
 
 let to_safety region =
   let robots = find_robots region in
@@ -101,18 +101,18 @@ let to_safety_broadcast region =
   let heuristic current =
     List.map current ~f:(Hashtbl.find_exn distances) |> List.fold ~init:0 ~f:Int.max
   in
-  let open_set = SearchHeap.create ~dummy:(0, 0, []) 1024 in
+  let open_set = Heap.create (module SearchNode) ~size:1024 () in
   let best_costs = Hashtbl.create (module CoordList) in
   Hashtbl.set best_costs ~key:robots ~data:0;
-  SearchHeap.add open_set (heuristic robots, 0, robots);
+  Heap.add open_set (heuristic robots, 0, robots);
   let improves next cost =
     match Hashtbl.find best_costs next with
     | None -> true
     | Some best_cost -> cost < best_cost
   in
   let result = ref None in
-  while Option.is_none !result && not (SearchHeap.is_empty open_set) do
-    let _, cost, current = SearchHeap.pop_minimum open_set in
+  while Option.is_none !result && not (Heap.is_empty open_set) do
+    let _, cost, current = Heap.pop_minimum open_set in
     if Poly.(Hashtbl.find best_costs current = Some cost)
     then
       if List.for_all current ~f:is_safety
@@ -126,7 +126,7 @@ let to_safety_broadcast region =
           if improves next next_cost
           then (
             Hashtbl.set best_costs ~key:next ~data:next_cost;
-            SearchHeap.add open_set (next_cost + heuristic next, next_cost, next)))
+            Heap.add open_set (next_cost + heuristic next, next_cost, next)))
   done;
   Option.value_exn !result
 
