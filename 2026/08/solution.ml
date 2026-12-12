@@ -39,5 +39,5 @@ let part2 () =
   String.init pw_length ~f:(fun offset -> char_at (start + offset))
 
 let () =
-  Prelude.Runner.run_any Fn.id Fn.id part1 part2;
+  Prelude.Runner.run ~fmt:Fn.id part1 part2;
   printf "Execution time: %.3f ms\n" (sw ())

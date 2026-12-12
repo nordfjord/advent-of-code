@@ -1,26 +1,19 @@
 open Base
 open Stdio
 module T = Domainslib.Task
+module Obj = Stdlib.Obj
 
-let run p1 p2 =
-  let p1, p1t = Performance.time p1 in
-  let p2, p2t = Performance.time p2 in
-  printf "Part 1: %d (%.3f ms)\n" p1 (Int63.to_float p1t /. 1_000_000.);
-  printf "Part 2: %d (%.3f ms)\n" p2 (Int63.to_float p2t /. 1_000_000.)
+let print p x t = printf "Part %d: %s (%.3f ms)\n" p x t
 
-let run_any fmt1 fmt2 p1 p2 =
-  let p1, p1t = Performance.time p1 in
-  let p2, p2t = Performance.time p2 in
-  printf "Part 1: %s (%.3f ms)\n" (fmt1 p1) (Int63.to_float p1t /. 1_000_000.);
-  printf "Part 2: %s (%.3f ms)\n" (fmt2 p2) (Int63.to_float p2t /. 1_000_000.)
-
-let run_parallel p1 p2 =
-  let pool = T.setup_pool ~num_domains:(Domain.recommended_domain_count ()) () in
-  T.run pool (fun () ->
-    let p1r = T.async pool (fun () -> Performance.time (fun _ -> p1 pool)) in
-    let p2r = T.async pool (fun () -> Performance.time (fun _ -> p2 pool)) in
-    let p1, p1t = T.await pool p1r in
-    let p2, p2t = T.await pool p2r in
-    printf "Part 1: %d (%.3f ms)\n" p1 (Int63.to_float p1t /. 1_000_000.);
-    printf "Part 2: %d (%.3f ms)\n" p2 (Int63.to_float p2t /. 1_000_000.));
-  T.teardown_pool pool
+let run
+      ?(fmt : ('a -> string) option)
+      ?(fmt2 : ('b -> string) option)
+      (p1 : unit -> 'a)
+      (p2 : unit -> 'b)
+  =
+  let fmt = Option.value ~default:(Obj.magic Int.to_string) fmt in
+  let fmt2 = Option.value ~default:(Obj.magic fmt) fmt2 in
+  let p1, p1t = Stopwatch.run p1 in
+  let p2, p2t = Stopwatch.run p2 in
+  print 1 (fmt p1) p1t;
+  print 2 (fmt2 p2) p2t

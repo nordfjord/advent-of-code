@@ -65,17 +65,18 @@ let part1 () =
   solve "SHOVEL"
 
 let part2 () =
-  let clues = List.map lines ~f:(fun line ->
-    let name, hint = Instr.parse line in
-    match hint with
-    | Instr.At xy -> [ name, 1. ], xy
-    | Delta (other, offset) -> [ name, 1.; other, -1. ], offset
-    | Between (left, right) -> [ name, 2.; left, -1.; right, -1. ], (0, 0))
+  let clues =
+    List.map lines ~f:(fun line ->
+      let name, hint = Instr.parse line in
+      match hint with
+      | Instr.At xy -> ([ (name, 1.) ], xy)
+      | Delta (other, offset) -> ([ (name, 1.); (other, -1.) ], offset)
+      | Between (left, right) -> ([ (name, 2.); (left, -1.); (right, -1.) ], (0, 0)))
   in
   let columns =
     List.concat_map clues ~f:(fun (terms, _) -> List.map terms ~f:fst)
     |> List.dedup_and_sort ~compare:String.compare
-    |> List.mapi ~f:(fun index name -> name, index)
+    |> List.mapi ~f:(fun index name -> (name, index))
     |> Hashtbl.of_alist_exn (module String)
   in
   let x_col = Hashtbl.length columns in
@@ -109,10 +110,8 @@ let part2 () =
       Array.iter pivots ~f:(Option.iter ~f:(fun other -> eliminate other col row));
       pivots.(col) <- Some row));
   let row = Option.value_exn pivots.(Hashtbl.find_exn columns "X") in
-  Float.iround_nearest_exn row.(x_col), Float.iround_nearest_exn row.(y_col)
-
-let print_tpl (x, y) = Int.to_string x ^ "," ^ Int.to_string y
+  (Float.iround_nearest_exn row.(x_col), Float.iround_nearest_exn row.(y_col))
 
 let () =
-  Prelude.Runner.run_any print_tpl print_tpl part1 part2;
+  Prelude.Runner.run ~fmt:[%show: int * int] part1 part2;
   printf "Execution time: %.3f ms\n" (sw ())
