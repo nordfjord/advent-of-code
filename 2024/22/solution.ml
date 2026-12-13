@@ -48,22 +48,17 @@ let find_patterns (numbers, changes) =
 
 let part1 () = List.sum (module Int) lines ~f:(get_at 2000)
 
-module T = Domainslib.Task
-
 let part2 () =
-  let pool = T.setup_pool ~num_domains:(Domain.recommended_domain_count ()) () in
-  T.run pool
-  @@ fun _ ->
   let tables = List.map lines ~f:(fun x -> make_numbers x |> find_patterns) in
-  let unique_patterns = Hash_set.create (module Pattern) in
-  List.iter tables ~f:(Hashtbl.iter_keys ~f:(Hash_set.add unique_patterns));
-  printf "Unique patterns %d\n" (Hash_set.length unique_patterns);
-  Hash_set.fold unique_patterns ~init:0 ~f:(fun acc pattern ->
-    Int.max acc
-    @@ List.sum
-         (module Int)
-         tables
-         ~f:(fun p -> Hashtbl.find p pattern |> Option.value ~default:0))
+  let totals = Hashtbl.create (module Pattern) in
+  List.iter
+    tables
+    ~f:
+      (Hashtbl.iteri ~f:(fun ~key:pattern ~data ->
+         match Hashtbl.find totals pattern with
+         | Some x -> Hashtbl.set totals ~key:pattern ~data:(x + data)
+         | None -> Hashtbl.set totals ~key:pattern ~data));
+  Hashtbl.fold totals ~init:0 ~f:(fun ~key:_ ~data acc -> Int.max data acc)
 
 let () =
   Prelude.Runner.run part1 part2;
