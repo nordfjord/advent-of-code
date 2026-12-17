@@ -92,39 +92,24 @@ let available_actions pc effects =
     let spell_cost = Spell.cost spell in
     if is_active then None else if spell_cost > pc.mana then None else Some spell)
 
-let part1 () =
-  let best_cost = ref Int.max_value in
-  let rec dfs cost prev_actions (pc, boss, effects) =
-    if cost >= !best_cost
-    then ()
-    else (
-      let pc, boss, effects = apply_effects effects pc boss in
-      if boss.hp <= 0
-      then best_cost := min !best_cost cost
-      else
-        available_actions pc effects
-        |> List.iter ~f:(fun action ->
-          let cost = cost + Spell.cost action in
-          let pc, boss = advance_player_turn (pc, boss) action in
-          let effects = add_effect action effects in
-          let actions = action :: prev_actions in
-          if boss.hp <= 0
-          then best_cost := min !best_cost cost
-          else (
-            let pc, boss, effects = apply_effects effects pc boss in
-            if boss.hp <= 0
-            then best_cost := min !best_cost cost
-            else (
-              let pc, boss = advance_boss_turn (pc, boss) in
-              if pc.hp <= 0 then () else dfs cost actions (pc, boss, effects)))))
-  in
-  dfs 0 [] (pc, boss, []);
-  !best_cost
+let play_turn (pc, boss, effects) action =
+  let pc, boss = advance_player_turn (pc, boss) action in
+  let effects = add_effect action effects in
+  if boss.hp <= 0
+  then `Player_win
+  else (
+    let pc, boss, effects = apply_effects effects pc boss in
+    let pc, boss = advance_boss_turn (pc, boss) in
+    if boss.hp <= 0
+    then `Player_win
+    else if pc.hp <= 0
+    then `Player_lose
+    else `Continue (pc, boss, effects))
 
-let part2 () =
+let solve ?(start = Fn.id) () =
   let best_cost = ref Int.max_value in
-  let rec dfs cost prev_actions (pc, boss, effects) =
-    let pc = plus_hp pc (-1) in
+  let rec dfs cost (pc, boss, effects) =
+    let pc = start pc in
     if cost >= !best_cost || pc.hp <= 0
     then ()
     else (
@@ -135,21 +120,16 @@ let part2 () =
         available_actions pc effects
         |> List.iter ~f:(fun action ->
           let cost = cost + Spell.cost action in
-          let pc, boss = advance_player_turn (pc, boss) action in
-          let effects = add_effect action effects in
-          let actions = action :: prev_actions in
-          if boss.hp <= 0
-          then best_cost := min !best_cost cost
-          else (
-            let pc, boss, effects = apply_effects effects pc boss in
-            if boss.hp <= 0
-            then best_cost := min !best_cost cost
-            else (
-              let pc, boss = advance_boss_turn (pc, boss) in
-              if pc.hp <= 0 then () else dfs cost actions (pc, boss, effects)))))
+          match play_turn (pc, boss, effects) action with
+          | `Player_win -> best_cost := min !best_cost cost
+          | `Player_lose -> ()
+          | `Continue (pc, boss, effects) -> dfs cost (pc, boss, effects)))
   in
-  dfs 0 [] (pc, boss, []);
+  dfs 0 (pc, boss, []);
   !best_cost
+
+let part1 () = solve ()
+let part2 () = solve ~start:(fun pc -> { pc with hp = pc.hp - 1 }) ()
 
 let () =
   Prelude.Runner.run part1 part2;
