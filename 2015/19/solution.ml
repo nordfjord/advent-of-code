@@ -32,27 +32,49 @@ let expand molecule =
 
 let part1 () = expand molecule |> Hash_set.length
 
-let reduce molecule =
-  let rules = Array.map subs ~f:(fun (lhs, rhs) -> (String.rev rhs, String.rev lhs)) in
-  let rec loop count s =
-    let best =
-      Array.fold rules ~init:None ~f:(fun best (pattern, replacement) ->
-        match (String.substr_index s ~pattern, best) with
-        | None, _ -> best
-        | Some i, Some (j, _, _) when i >= j -> best
-        | Some i, _ -> Some (i, pattern, replacement))
+module Grammar = struct
+  open Angstrom
+
+  type term =
+    | Element of string
+    | Call of term * molecule list
+
+  and molecule = term list
+
+  let element =
+    let* name =
+      consumed (satisfy Char.is_uppercase *> option ' ' (satisfy Char.is_lowercase))
     in
-    match best with
-    | None -> (count, String.rev s)
-    | Some (i, pattern, replacement) ->
-      loop (count + 1) (String.substr_replace_first s ~pos:i ~pattern ~with_:replacement)
-  in
-  loop 0 (String.rev molecule)
+    match name with
+    | "Rn" | "Y" | "Ar" -> fail "Expected an element"
+    | _ -> return (Element name)
+
+  (* Rn = (, Y = ,, Ar = ). An element can have several argument groups
+     when the head of an earlier group is itself expanded. *)
+  let molecule =
+    fix (fun molecule ->
+      let group = string "Rn" *> sep_by1 (string "Y") molecule <* string "Ar" in
+      let term =
+        let* head = element in
+        let* groups = many group in
+        return (List.fold groups ~init:head ~f:(fun head args -> Call (head, args)))
+      in
+      many1 term)
+
+  let parse s = parse_string ~consume:All molecule s |> Result.ok_or_failwith
+
+  let rec term_cost = function
+    | Element _ -> 0
+    | Call (head, args) ->
+      1 + term_cost head + List.sum (module Int) args ~f:molecule_cost
+
+  and molecule_cost terms =
+    List.length terms - 1 + List.sum (module Int) terms ~f:term_cost
+end
 
 let part2 () =
-  let count, result = reduce molecule in
-  printf "%s\n" result;
-  count
+  let molecule = Grammar.parse (String.strip molecule) in
+  Grammar.molecule_cost molecule
 
 let () =
   Prelude.Runner.run part1 part2;
