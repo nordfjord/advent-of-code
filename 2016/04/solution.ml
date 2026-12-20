@@ -23,10 +23,7 @@ let checksum s =
     String.fold
       s
       ~init:(Map.empty (module Char))
-      ~f:(fun acc c ->
-        Map.update acc c ~f:(function
-          | None -> 1
-          | Some n -> n + 1))
+      ~f:(Map.update ~f:(Option.fold ~init:1 ~f:( + )))
   in
   Map.to_alist freqs
   |> List.sort ~compare:(fun (_, a) (_, b) -> Int.compare b a)
